@@ -376,7 +376,7 @@ async function route(call: Call): Promise<Response> {
     });
   }
   const task =
-    /^\/v1\/tasks\/([A-Za-z0-9][A-Za-z0-9._-]{0,63})(?:\/(stop|events|restart|cleanup|cleanup-problem|details|control))?$/.exec(
+    /^\/v1\/tasks\/([A-Za-z0-9][A-Za-z0-9._-]{0,63})(?:\/(stop|delete|events|restart|cleanup|cleanup-problem|details|control))?$/.exec(
       path,
     );
   if (task && ["GET", "POST", "DELETE"].includes(method)) {
@@ -400,10 +400,14 @@ async function route(call: Call): Promise<Response> {
       if (!found) throw new NotFound("没有这个任务");
       return json(found);
     }
-    if (method === "POST" && task[2] === "stop") {
+    if (method === "POST" && (task[2] === "stop" || task[2] === "delete")) {
       const body = await readJson(request);
       if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).join() !== "attempt")
-        throw new InputError("停止请求只接受 attempt");
+        throw new InputError("停止或删除请求只接受 attempt");
+      if (task[2] === "delete") {
+        if (!Number.isSafeInteger(body.attempt) || body.attempt < 1) throw new InputError("删除请求缺少有效的尝试编号");
+        return json(act(call, "deleteTask", task[1], body.attempt));
+      }
       return json(act(call, "stopTask", task[1], body.attempt));
     }
     if (method === "POST" && task[2] === "events") {

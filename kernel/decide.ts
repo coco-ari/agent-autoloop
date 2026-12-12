@@ -1177,10 +1177,11 @@ const HANDLERS: Record<string, (draft: Draft, ...args: any[]) => unknown> = {
     put(draft, "events", restarted.event, { requested: 1 });
     return { ...taskView(draft.view, id), acceptedAttempt: attempt };
   },
-  deleteTask(draft, id) {
+  deleteTask(draft, id, attempt) {
     const task = draft.view.get("tasks", taskIdentifier(id));
     if (!task) throw new NotFound("没有这个任务");
     if (task.deleted_at) return taskView(draft.view, id);
+    if (attempt !== undefined && attempt !== task.attempt) throw new Conflict("执行尝试已经变化");
     if (!task.delete_requested_at) {
       HANDLERS.stopTask(draft, id, task.attempt);
       put(draft, "tasks", id, { delete_requested_at: draft.at });

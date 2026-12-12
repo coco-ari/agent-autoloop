@@ -69,6 +69,7 @@ test("真实执行、停止后重新执行、删除与清理应答丢失恢复",
     await start();
     const denied = hubClient(endpoint, workerKey);
     await assert.rejects(denied.deleteTask("one"), (error: any) => error.status === 401);
+    await assert.rejects(denied.deleteTask("one", 1), { status: 401 });
     await assert.rejects(
       denied.restartTask("one", { request: "bad", attempt: 1, event: {} }),
       (error: any) => error.status === 401,
@@ -114,6 +115,9 @@ test("真实执行、停止后重新执行、删除与清理应答丢失恢复",
     assert.equal(a.attempt, 2);
     assert.equal(b.attempt, 2);
     await assert.rejects(owner.stopTask("one", 1), /尝试/);
+    await assert.rejects(owner.deleteTask("one", 1), { status: 409 });
+    await assert.rejects(owner.deleteTask("one", NaN), { status: 400 });
+    assert.equal((await owner.task("one")).state, "active");
     await settle();
     assert.equal(readdirSync(join(home, "worker", "runs")).length, 2);
     saveUsage("codex", "same-session", { input: 1 }, "one");
@@ -124,6 +128,9 @@ test("真实执行、停止后重新执行、删除与清理应答丢失恢复",
     const ownerFile = join(runsRoot, readdirSync(runsRoot).sort()[0], "owner.json");
     const savedOwner = readFileSync(ownerFile, "utf8");
     writeFileSync(ownerFile, JSON.stringify({ ...JSON.parse(savedOwner), task: "different-owner" }));
+    assert.equal((await owner.deleteTask("one", 2)).state, "deleting");
+    await assert.rejects(owner.deleteTask("one", 1), { status: 409 });
+    assert.equal((await owner.deleteTask("one", 2)).state, "deleting");
     assert.equal((await owner.deleteTask("one")).state, "deleting");
     await worker.tick();
     assert.equal(calls, 0);
@@ -144,12 +151,17 @@ test("真实执行、停止后重新执行、删除与清理应答丢失恢复",
     worker = createWorker({ name: "worker", wait: 0, hub: hubClient(endpoint, workerKey) });
     await worker.tick();
     assert.equal((await owner.task("one")).state, "deleted");
+    assert.equal((await owner.deleteTask("one", 2)).state, "deleted");
     assert.equal((await owner.deleteTask("one")).state, "deleted");
     await assert.rejects(create("one"), /删除/);
     assert.equal(readFileSync(join(workspace, "keep.txt"), "utf8"), "共享资产不能删除");
     assert.ok(existsSync(join(workspace, "work.mjs")));
     await create("other");
     assert.equal((await owner.task("other")).state, "active");
+    await owner.stopTask("other", 1);
+    assert.equal((await owner.deleteTask("other", 1)).state, "deleted");
+    await assert.rejects(owner.restartTask("other", restart), { status: 409 });
+    assert.equal((await owner.task("other")).state, "deleted");
   } finally {
     await close();
   }

@@ -55,7 +55,10 @@ export function hubClient(url: string, key: string) {
       call("POST", `/v1/tasks/${encodeURIComponent(id)}/stop`, { body: { attempt } }),
     restartTask: (id: string, body: { request: string; attempt: number; event: unknown }) =>
       call("POST", "/v1/tasks/" + encodeURIComponent(id) + "/restart", { body }),
-    deleteTask: (id: string) => call("DELETE", "/v1/tasks/" + encodeURIComponent(id)),
+    deleteTask: (...args: [id: string] | [id: string, attempt: number]) =>
+      args.length === 1
+        ? call("DELETE", "/v1/tasks/" + encodeURIComponent(args[0]))
+        : call("POST", `/v1/tasks/${encodeURIComponent(args[0])}/delete`, { body: { attempt: args[1] } }),
     cleanupProblem: (id: string, reason: string) =>
       call("POST", "/v1/tasks/" + encodeURIComponent(id) + "/cleanup-problem", { body: { reason } }),
     cleanupTask: (id: string) => call("POST", "/v1/tasks/" + encodeURIComponent(id) + "/cleanup", { body: {} }),
